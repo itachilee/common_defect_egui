@@ -1,4 +1,5 @@
 mod lot_ui;
+mod db_handler;
 
 use crate::audio::{AudioPlayer, check_and_play_sound, create_player};
 use crate::db;
@@ -7,6 +8,7 @@ use chrono::{Duration, NaiveDate, Utc};
 use eframe::egui;
 use std::sync::Arc;
 use std::time::{Duration as StdDuration, Instant};
+use crate::ui::db_handler::{query_lot_from_db, verify_user};
 
 #[derive(Clone)]
 struct LotQuery {
@@ -74,10 +76,28 @@ impl Page {
 #[derive(Clone, Default)]
 struct ConfirmDialog {
     show: bool,
-    alarm_id: i64,
+    // alarm_id: i64,
     user_id: String,
     password: String,
     error_msg: String,
+}
+
+#[derive(Clone)]
+struct RefreshStatus{
+    // last_alarm_state: bool,
+    is_searching_lot: bool,
+    last_refresh: Instant,
+    refresh_interval: StdDuration,
+}
+impl Default for RefreshStatus {
+    fn default() -> Self {
+        Self{
+            // last_alarm_state: false,
+            is_searching_lot: false,
+            last_refresh: Instant::now(),
+            refresh_interval: StdDuration::from_secs(30), // 10秒刷新一次
+        }
+    }
 }
 
 struct MyApp {
@@ -85,18 +105,11 @@ struct MyApp {
     alarms: Vec<LotAlarm>,
     selected_lot: Option<i64>,
     confirm_dialog: ConfirmDialog,
-    // show_confirm_dialog: bool,
-    // user: String,
-    // password: String,
     show_detail: bool,
     defects: Option<Vec<LotAlarmDetail>>,
-    defect_action: Option<DefectAction>,
-    defetct_page: Page,
-    last_alarm_state: bool,
+    defect_page: Page,
     player: AudioPlayer,
-    is_searching_lot: bool,
-    last_refresh: Instant,
-    refresh_interval: StdDuration,
+    refresh_status: RefreshStatus
 }
 
 impl Default for MyApp {
@@ -110,14 +123,14 @@ impl Default for MyApp {
             // password: "".into(),
             show_detail: false,
             defects: None,
-
-            defect_action: None,
-            defetct_page: Page::default(),
-            last_alarm_state: false,
+            // defect_action: None,
+            defect_page: Page::default(),
             player: create_player(),
-            is_searching_lot: false,
-            last_refresh: Instant::now(),
-            refresh_interval: StdDuration::from_secs(30), // 10秒刷新一次
+            refresh_status: RefreshStatus::default(),
+            // last_alarm_state: false,
+            // is_searching_lot: false,
+            // last_refresh: Instant::now(),
+            // refresh_interval: StdDuration::from_secs(30), // 10秒刷新一次
         }
     }
 }
@@ -127,7 +140,7 @@ impl MyApp {
     }
 
     pub fn query_defects_from_db(&self) -> Option<Vec<LotAlarmDetail>> {
-        let defect_page = self.defetct_page.clone();
+        let defect_page = self.defect_page.clone();
         if let Some(lot_alarm_id) = self.selected_lot {
             let page = defect_page.page;
             let page_size = defect_page.page_size;
@@ -140,8 +153,8 @@ impl MyApp {
     SELECT t.*, ROW_NUMBER() OVER (ORDER BY CREATE_TIME DESC) rn
     FROM WIN_JPC_TSP.COMMON_DFT_LOT_ALARM_DETAIL  t
     WHERE lot_alarm_id =:1
-)
-WHERE rn BETWEEN :2 AND :3",
+    )
+    WHERE rn BETWEEN :2 AND :3",
             );
             let rows = conn
                 .query(&sql, &[&lot_alarm_id, &start, &end])
@@ -173,9 +186,9 @@ WHERE rn BETWEEN :2 AND :3",
                 &[&lot_alarm_id],
             ).unwrap();
 
-            self.defetct_page.total = count as usize;
+            self.defect_page.total = count as usize;
         } else {
-            self.defetct_page.total = 0;
+            self.defect_page.total = 0;
         }
     }
 
@@ -191,29 +204,29 @@ WHERE rn BETWEEN :2 AND :3",
 
                     ui.separator();
 
-                    if let Some(defects) = &mut self.defects {
+                    if let Some(_defects) = &mut self.defects {
                         let action = show_defect_table(&self, ui);
 
                         if let Some(act) = action {
                             match act {
                                 DefectAction::Prev => {
-                                    if self.defetct_page.page > 1 {
-                                        self.defetct_page.page -= 1;
+                                    if self.defect_page.page > 1 {
+                                        self.defect_page.page -= 1;
                                     }
                                 }
                                 DefectAction::Next => {
-                                    self.defetct_page.page += 1;
+                                    self.defect_page.page += 1;
                                 }
                                 DefectAction::ToFirst => {
-                                    self.defetct_page.page = 1;
+                                    self.defect_page.page = 1;
                                 }
                                 DefectAction::ToEnd => {
-                                    if self.defetct_page.page_size <= 0 {
-                                        self.defetct_page.page_size = 10;
+                                    if self.defect_page.page_size <= 0 {
+                                        self.defect_page.page_size = 10;
                                     }
-                                    self.defetct_page.page = (self.defetct_page.total
-                                        + self.defetct_page.page_size.saturating_sub(1))
-                                        / self.defetct_page.page_size;
+                                    self.defect_page.page = (self.defect_page.total
+                                        + self.defect_page.page_size.saturating_sub(1))
+                                        / self.defect_page.page_size;
                                 }
                             }
 
@@ -345,103 +358,21 @@ fn draw_table(app: &mut MyApp, ui: &mut egui::Ui, alarms: &Vec<LotAlarm>, ctx: &
         });
 }
 
-fn query_lot_from_db(query: &LotQuery) -> oracle::Result<Vec<LotAlarm>> {
-    let pool = db::pool::DB_POOL.clone();
-    let conn = pool.get().unwrap();
-    let mut sql = String::from(
-        "SELECT *
-         FROM WIN_JPC_TSP.COMMON_DFT_LOT_ALARM WHERE 1=1",
-    );
-
-    let mut params: Vec<&dyn oracle::sql_type::ToSql> = Vec::new();
-
-    if !query.lot_id.trim().is_empty() {
-        sql.push_str(&format!(" AND lot_id = :{}", params.len() + 1));
-        params.push(&query.lot_id);
-    }
-
-    // 👉 PRODUCT_ID
-    if !query.product_id.trim().is_empty() {
-        sql.push_str(&format!(" AND PRODUCT_ID = :{}", params.len() + 1));
-        params.push(&query.product_id);
-    }
-
-    // 👉 EQP_ID
-    if !query.eqp_id.trim().is_empty() {
-        sql.push_str(&format!(" AND EQP_ID = :{}", params.len() + 1));
-        params.push(&query.eqp_id);
-    }
-
-    if !query.step_id.trim().is_empty() {
-        sql.push_str(&format!(" AND STEP_ID = :{}", params.len() + 1));
-        params.push(&query.step_id);
-    }
-    // 👉 开始时间
-    let start_str = query
-        .start_time
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string();
-
-    sql.push_str(&format!(
-        " AND CREATE_TIME >= TO_DATE(:{}, 'YYYY-MM-DD HH24:MI:SS')",
-        params.len() + 1
-    ));
-
-    params.push(&start_str);
-
-    // 👉 结束时间
-    let end_str = query
-        .end_time
-        .and_hms_opt(23, 59, 59)
-        .unwrap()
-        .format("%Y-%m-%d %H:%M:%S")
-        .to_string();
-
-    sql.push_str(&format!(
-        " AND CREATE_TIME <= TO_DATE(:{}, 'YYYY-MM-DD HH24:MI:SS')",
-        params.len() + 1
-    ));
-
-    params.push(&end_str);
-
-    // 👉 排序 + 限制
-    sql.push_str(" ORDER BY CREATE_TIME DESC ");
-
-    println!("SQL: {}", sql);
-
-    let rows = conn.query(&sql, &params).expect("ccccccccccccc");
-    println!("aaa: {}", sql);
-    let mut result = Vec::new();
-
-    for row_result in rows {
-        match row_result {
-            Ok(row) => match LotAlarm::from_row(&row) {
-                Ok(item) => result.push(item),
-                Err(_) => continue,
-            },
-            Err(_) => continue,
-        }
-    }
-
-    Ok(result)
-
-}
 
 impl eframe::App for MyApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.last_refresh.elapsed() > self.refresh_interval {
-            self.is_searching_lot = true;
+
+        if self.refresh_status.last_refresh.elapsed() > self.refresh_status.refresh_interval {
+            self.refresh_status.is_searching_lot = true;
             println!("refreshing alarms");
 
-            if let Ok(alarms) = query_lot_from_db(&self.query) {
+            if let Ok(alarms) =  query_lot_from_db(&self.query) {
                 self.alarms = alarms;
                 println!("refreshing alarms OK");
             } else {
                 println!("Failed to fetch alarms");
             }
-            self.last_refresh = Instant::now();
+            self.refresh_status.last_refresh = Instant::now();
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("AOI 报警系统");
@@ -527,19 +458,7 @@ impl eframe::App for MyApp {
         ctx.request_repaint();
     }
 }
-pub fn verify_user(user_id: &str, password: &str) -> bool {
-    let pool = db::pool::DB_POOL.clone();
-    let conn = pool.get().unwrap();
-    let sql = "SELECT USER_PWD FROM WIN_RCP_TSP.TSP_USER_INFO_TBL WHERE USER_ID = :1";
 
-    if let Ok(row) = conn.query_row(sql, &[&user_id]) {
-        let user_pwd: String = row.get(0).unwrap();
-
-        return password == user_pwd;
-    }
-
-    false
-}
 enum ConfirmAction {
     Confirm,
     Cancel,
@@ -596,9 +515,9 @@ fn show_defect_table(app: &MyApp, ui: &mut egui::Ui) -> Option<DefectAction> {
 
                     ui.label(format!(
                         "第 {} 页 / 共 {} 页",
-                        app.defetct_page.page,
-                        (app.defetct_page.total + app.defetct_page.page_size - 1)
-                            / app.defetct_page.page_size
+                        app.defect_page.page,
+                        (app.defect_page.total + app.defect_page.page_size - 1)
+                            / app.defect_page.page_size
                     ));
 
                     if ui.button(">").clicked() {
