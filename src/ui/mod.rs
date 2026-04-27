@@ -3,9 +3,8 @@ mod lot_ui;
 use crate::audio::{AudioPlayer, check_and_play_sound, create_player};
 use crate::db;
 use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
-use chrono::{Duration, NaiveDate, NaiveTime, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use eframe::egui;
-use egui_extras::DatePickerButton;
 use std::sync::Arc;
 use std::time::{Duration as StdDuration, Instant};
 
@@ -144,7 +143,7 @@ impl MyApp {
 )
 WHERE rn BETWEEN :2 AND :3",
             );
-            let mut rows = conn
+            let rows = conn
                 .query(&sql, &[&lot_alarm_id, &start, &end])
                 .expect("获取 query_defects_from_db 结果出错");
 

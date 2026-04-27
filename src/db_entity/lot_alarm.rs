@@ -1,6 +1,5 @@
 use crate::db;
 use oracle::Row;
-use oracle::sql_type::ToSql;
 
 // win_jpc_tsp.common_dft_lot_alarm
 #[derive(Debug, Clone)]

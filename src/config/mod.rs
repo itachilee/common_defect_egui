@@ -1,4 +1,4 @@
-use config::{Config as ConfigLoader, Environment, File};
+use config::{Config as ConfigLoader, File};
 use serde::Deserialize;
 
 const USERMAME: &str = "WIN_ADMIN";

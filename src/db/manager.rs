@@ -1,5 +1,5 @@
 use crate::config::OracleConfig;
-use oracle::{Connection, Error, conn};
+use oracle::{Connection, Error};
 use r2d2::ManageConnection;
 
 pub struct OracleManager {
