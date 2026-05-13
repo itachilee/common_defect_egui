@@ -6,7 +6,6 @@ pub mod main_ui;
 // use crate::db;
 // use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
 // use crate::ui::db_handler::{query_lot_from_db, verify_user};
-use chrono::{Duration, NaiveDate, Utc};
 use jiff::{Span, Timestamp, Zoned};
 // use eframe::egui::Ui;
 // use eframe::{Frame, egui};

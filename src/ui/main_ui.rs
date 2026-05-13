@@ -1,14 +1,10 @@
-use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
+use crate::db_entity::lot_alarm::LotAlarm;
 use crate::ui::db_handler::{DbHandler, FakeDb};
-use chrono::NaiveDate;
 use eframe::egui;
 use eframe::egui::Button;
 use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
-use jiff::civil::Date;
-use jiff::{Span, Timestamp, Zoned};
 use std::sync::Arc;
-use std::time::Duration;
 use crate::ui::LotQuery;
 
 pub fn run() {
@@ -92,7 +88,7 @@ enum Enum {
     Third,
 }
 impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show_inside(ui, |ui| {
             ui.heading("Hello World!");
             Flex::horizontal().show(ui, |flex| {
@@ -114,7 +110,7 @@ impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
             if let Some(msg) = self.ui_inbox.read(ui).last() {
                 match msg {
                     Action::LotAction(LotAction::Search) => {
-                        let alarms =self.db_handler.query_lot_from_db(&self.lot_query);
+                        let _alarms =self.db_handler.query_lot_from_db(&self.lot_query);
                     }
                     Action::LotAction(LotAction::Reset) => {
                         self.lot_query = LotQuery::default();

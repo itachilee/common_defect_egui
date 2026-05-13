@@ -278,7 +278,7 @@ fn random_time_within_week() -> NaiveDateTime {
 pub struct FakeDb{}
 
 impl DbHandler for FakeDb {
-    fn query_lot_from_db(&self,query: &LotQuery) -> Vec<LotAlarm> {
+    fn query_lot_from_db(&self,_query: &LotQuery) -> Vec<LotAlarm> {
         let mut rng =  rand::rng();
         let alarms: Vec<LotAlarm> = (0..10)
             .map(|_| LotAlarm {
@@ -302,17 +302,17 @@ impl DbHandler for FakeDb {
 
     }
 
-    fn verify_user(user_id: &str, password: &str) -> bool {
+    fn verify_user(_user_id: &str, _password: &str) -> bool {
         Faker.fake::<bool>()
     }
 
-    fn query_defects_total(selected_lot: Option<String>) -> usize {
+    fn query_defects_total(_selected_lot: Option<String>) -> usize {
         Faker.fake::<usize>()
     }
 
-    fn query_defects_from_db(defect_page: Page, selected_lot: Option<String>) -> Option<Vec<LotAlarmDetail>> {
+    fn query_defects_from_db(_defect_page: Page, _selected_lot: Option<String>) -> Option<Vec<LotAlarmDetail>> {
 
-        let mut rng =  rand::rng();
+        let _rng =  rand::rng();
         let alarms: Vec<LotAlarmDetail> = (0..10)
             .map(|_| LotAlarmDetail {
                 id: Faker.fake(),
