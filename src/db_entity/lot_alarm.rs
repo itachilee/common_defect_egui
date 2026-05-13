@@ -46,27 +46,9 @@ impl LotAlarm {
         self.create_time.format("%Y-%m-%d").to_string()
     }
 
-    pub fn set_confirmed(&mut self, user_id: &str) {
-        self.update_db_status(user_id)
-    }
 
-    fn update_db_status(&mut self, user_id: &str) {
-        let pool = db::pool::DB_POOL.clone();
-        let conn = pool.get().unwrap();
-        let sql = String::from(
-            "UPDATE
-        WIN_JPC_TSP.COMMON_DFT_LOT_ALARM
-        SET STATUS = '1', CHECK_OP_ID = :1
-        WHERE id =:2",
-        );
-        println!("SQL: {}  {} {}", sql,user_id, self.id);
 
-        conn.execute(&sql, &[&user_id, &self.id])
-            .expect("更新报警状态 update_db_status 结果出错");
 
-        conn.commit().unwrap();
-        self.status = "1".to_string();
-    }
 }
 
 // win_jpc_tsp.common_dft_lot_alarm_detail

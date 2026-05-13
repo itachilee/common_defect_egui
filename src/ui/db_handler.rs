@@ -7,14 +7,17 @@ use crate::ui::LotQuery;
 pub trait DbHandler {
     fn query_lot_from_db(&self, query: &LotQuery) -> Vec<LotAlarm>;
 
-    fn verify_user(user_id: &str, password: &str) -> bool;
+    fn verify_user(&self,user_id: &str, password: &str) -> bool;
 
-    fn query_defects_total(selected_lot: Option<String>) -> usize;
+    fn query_defects_total(&self,selected_lot: Option<i64>) -> usize;
 
     fn query_defects_from_db(
-        defect_page: Page,
-        selected_lot: Option<String>,
-    ) -> Option<Vec<LotAlarmDetail>>;
+        &self,
+        defect_page: &Page,
+        selected_lot: Option<i64>,
+    ) -> Vec<LotAlarmDetail>;
+
+    fn set_confirmed(&mut self, user_id: &str,id:i64) -> bool;
 }
 
 #[derive(Debug,Default)]
@@ -116,7 +119,7 @@ impl DbHandler for DbStruct {
         result
     }
 
-    fn verify_user(user_id: &str, password: &str) -> bool {
+    fn verify_user(&self,user_id: &str, password: &str) -> bool {
         let pool = db::pool::DB_POOL.clone();
         let conn = pool.get().unwrap();
         let sql = "SELECT USER_PWD FROM WIN_RCP_TSP.TSP_USER_INFO_TBL WHERE USER_ID = :1";
@@ -130,7 +133,7 @@ impl DbHandler for DbStruct {
         false
     }
 
-    fn query_defects_total(selected_lot: Option<String>) -> usize {
+    fn query_defects_total(&self,selected_lot: Option<i64>) -> usize {
         let mut total = 0;
 
         if let Some(lot_alarm_id) = selected_lot {
@@ -149,9 +152,13 @@ impl DbHandler for DbStruct {
     }
 
     fn query_defects_from_db(
-        defect_page: Page,
-        selected_lot: Option<String>,
-    ) -> Option<Vec<LotAlarmDetail>> {
+        &self,
+        defect_page: &Page,
+        selected_lot: Option<i64>,
+    ) -> Vec<LotAlarmDetail> {
+
+        let mut result = Vec::new();
+
         let defect_page = defect_page.clone();
         if let Some(lot_alarm_id) = selected_lot {
             let page = defect_page.page;
@@ -172,7 +179,6 @@ impl DbHandler for DbStruct {
                 .query(&sql, &[&lot_alarm_id, &start, &end])
                 .expect("获取 query_defects_from_db 结果出错");
 
-            let mut result = Vec::new();
             println!("SQL: {}  {} {} {}", sql, lot_alarm_id, start, end);
             for row_result in rows {
                 match row_result {
@@ -183,14 +189,34 @@ impl DbHandler for DbStruct {
                     Err(_) => continue,
                 }
             }
-            return Some(result);
         }
 
-        None
+        result
+    }
+
+    fn set_confirmed(&mut self, user_id: &str,id:i64) -> bool{
+
+        let pool = db::pool::DB_POOL.clone();
+        let conn = pool.get().unwrap();
+        let sql = String::from(
+            "UPDATE
+        WIN_JPC_TSP.COMMON_DFT_LOT_ALARM
+        SET STATUS = '1', CHECK_OP_ID = :1
+        WHERE id =:2",
+        );
+        println!("SQL: {}  {} {}", sql,user_id, id);
+
+        let rows = conn.execute(&sql, &[&user_id, &id])
+            .expect("更新报警状态 update_db_status 结果出错");
+
+        conn.commit().unwrap();
+        rows.row_count().expect("获取更新报警状态 update_db_status 受影响的行数时出错") >0
     }
 }
 
-trait page {
+pub(crate) trait page {
+    fn total(&self) -> usize;
+    fn set_total(&mut self,total: usize);
     fn page_size(&self) -> usize;
     fn page(&self) -> usize;
     fn reset(&mut self);
@@ -201,7 +227,7 @@ trait page {
 }
 
 #[derive(Clone)]
-struct Page {
+pub struct Page {
     // 当前页
     page: usize,
     // 页码
@@ -221,6 +247,14 @@ impl Default for Page {
 }
 
 impl page for Page {
+    fn total(&self) -> usize {
+        self.total
+    }
+
+    fn set_total(&mut self, total: usize) {
+        self.total =total
+    }
+
     fn page_size(&self) -> usize {
         self.page_size
     }
@@ -291,7 +325,7 @@ impl DbHandler for FakeDb {
                 threshold: rng.random_range(1..20),
                 radius: rng.random_range(1.0..10.0),
 
-                status: "Alarm".to_string(),
+                status: "0".to_string(),
 
                 check_op_id: Some(format!("OP{}", Faker.fake::<u16>())),
 
@@ -302,15 +336,15 @@ impl DbHandler for FakeDb {
 
     }
 
-    fn verify_user(_user_id: &str, _password: &str) -> bool {
+    fn verify_user(&self,_user_id: &str, _password: &str) -> bool {
         Faker.fake::<bool>()
     }
 
-    fn query_defects_total(_selected_lot: Option<String>) -> usize {
+    fn query_defects_total(&self,_selected_lot: Option<i64>) -> usize {
         Faker.fake::<usize>()
     }
 
-    fn query_defects_from_db(_defect_page: Page, _selected_lot: Option<String>) -> Option<Vec<LotAlarmDetail>> {
+    fn query_defects_from_db(  &self,_defect_page: &Page, _selected_lot: Option<i64>) -> Vec<LotAlarmDetail> {
 
         let _rng =  rand::rng();
         let alarms: Vec<LotAlarmDetail> = (0..10)
@@ -327,6 +361,10 @@ impl DbHandler for FakeDb {
                 create_time: random_time_within_week(),
             })
             .collect();
-        Some(alarms)
+        alarms
+    }
+
+    fn set_confirmed(&mut self, user_id: &str, id: i64) -> bool {
+        Faker.fake::<bool>()
     }
 }

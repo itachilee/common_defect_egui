@@ -1,11 +1,11 @@
-use crate::db_entity::lot_alarm::LotAlarm;
-use crate::ui::db_handler::{DbHandler, FakeDb};
+use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
+use crate::ui::LotQuery;
+use crate::ui::db_handler::{DbHandler, FakeDb, Page, page};
 use eframe::egui;
 use eframe::egui::Button;
 use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
 use std::sync::Arc;
-use crate::ui::LotQuery;
 
 pub fn run() {
     let native_options = eframe::NativeOptions::default();
@@ -43,31 +43,61 @@ fn setup_fonts(ctx: &egui::Context) {
 }
 
 enum LotAction {
+    // 搜索
     Search,
+    // 重置lot_query查询条件
     Reset,
 }
+enum DetailAction {
+    //关闭弹窗
+    CancelDialog,
+    // 确认弹窗
+    ConfirmDialog,
+}
+
+enum DefectAction {
+    Prev,
+    Next,
+    ToFirst,
+    ToLast,
+}
+enum ClickEvent {
+    OpenDetail,
+}
 enum Action {
+    // lot 查询条件
     LotAction(LotAction),
+    // 点击弹窗
+    DetailAction(DetailAction),
+    ClickEvent(ClickEvent),
+    DefectAction(DefectAction),
 }
 
 #[derive(Clone, Default)]
 struct ConfirmDialog {
     show: bool,
-    // alarm_id: i64,
     user_id: String,
     password: String,
     error_msg: String,
 }
+
+#[derive(Clone, Default)]
+struct Details {
+    show_detail: bool,
+    defect_page: Page,
+    defects: Vec<LotAlarmDetail>,
+}
+
 #[derive(Default)]
-struct MyEguiApp<T: DbHandler+Default> {
+struct MyEguiApp<T: DbHandler + Default> {
     ui_inbox: UiInbox<Action>,
     messages: Vec<Action>,
     lot_query: LotQuery,
     alarms: Vec<LotAlarm>,
     selected_lot: Option<i64>,
-    show_detail: bool,
     db_handler: T,
     confirm_dialog: ConfirmDialog,
+    details: Details,
 }
 
 impl<T: DbHandler + Default> MyEguiApp<T> {
@@ -87,7 +117,7 @@ enum Enum {
     Second,
     Third,
 }
-impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
+impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show_inside(ui, |ui| {
             ui.heading("Hello World!");
@@ -110,11 +140,77 @@ impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
             if let Some(msg) = self.ui_inbox.read(ui).last() {
                 match msg {
                     Action::LotAction(LotAction::Search) => {
-                        let _alarms =self.db_handler.query_lot_from_db(&self.lot_query);
+                        let _alarms = self.db_handler.query_lot_from_db(&self.lot_query);
+                        println!("{} ", _alarms.len());
+                        self.alarms = _alarms;
                     }
                     Action::LotAction(LotAction::Reset) => {
                         self.lot_query = LotQuery::default();
                     }
+                    Action::DetailAction(DetailAction::ConfirmDialog) => {
+                        if let Some(lot) = &self.selected_lot {
+                            for a in &mut self.alarms {
+                                if &a.id == lot {
+                                    let user_id = self.confirm_dialog.user_id.clone();
+                                    let password = self.confirm_dialog.password.clone();
+                                    let flag = self.db_handler.verify_user(&user_id, &password);
+                                    println!("verify_user {}", flag);
+                                    if flag {
+                                        // todo update db status
+                                        self.db_handler.set_confirmed(&user_id, a.id);
+                                        // self.confirm_dialog.show = false;
+                                        self.confirm_dialog = ConfirmDialog::default();
+                                    } else {
+                                        self.confirm_dialog.error_msg =
+                                            "user_id或密码不正确".to_string();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Action::DetailAction(DetailAction::CancelDialog) => {
+                        self.confirm_dialog.show = false;
+                    }
+
+                    Action::DefectAction(DefectAction::Prev) => {
+                        self.details.defect_page.previous_page();
+                        let defects = self
+                            .db_handler
+                            .query_defects_from_db(&self.details.defect_page, self.selected_lot);
+                        self.details.defects = defects;
+                    }
+                    Action::DefectAction(DefectAction::Next) => {
+                        self.details.defect_page.next_page();
+                        let defects = self
+                            .db_handler
+                            .query_defects_from_db(&self.details.defect_page, self.selected_lot);
+                        self.details.defects = defects;
+                    }
+                    Action::DefectAction(DefectAction::ToFirst) => {
+                        self.details.defect_page.to_first();
+                        let defects = self
+                            .db_handler
+                            .query_defects_from_db(&self.details.defect_page, self.selected_lot);
+                        self.details.defects = defects;
+                    }
+                    Action::DefectAction(DefectAction::ToLast) => {
+                        self.details.defect_page.to_last();
+                        let defects = self
+                            .db_handler
+                            .query_defects_from_db(&self.details.defect_page, self.selected_lot);
+                        self.details.defects = defects;
+                    }
+                    Action::ClickEvent(ClickEvent::OpenDetail) => {
+                        self.details.show_detail = true;
+                        let count = self.db_handler.query_defects_total(self.selected_lot);
+
+                        self.details.defect_page.set_total(count);
+                        let defects = self
+                            .db_handler
+                            .query_defects_from_db(&self.details.defect_page, self.selected_lot);
+                        self.details.defects = defects;
+                    }
+
                     _ => {}
                 }
             }
@@ -221,12 +317,12 @@ impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
                                     });
                                     if ui.button("详情").clicked() {
                                         println!("查看 {}", alarm.id);
-                                        self.show_detail = true;
+                                        self.details.show_detail = true;
                                         self.selected_lot = Some(alarm.id.clone());
                                         // 👉 查询数据库
-                                        todo!()
-                                        // self.query_defects_total();
-                                        // self.query_defects();
+                                        let tx = self.ui_inbox.sender();
+                                        let action = Action::ClickEvent(ClickEvent::OpenDetail);
+                                        tx.send(action).ok();
                                     }
 
                                     if ui.button("确认").clicked() {
@@ -239,8 +335,127 @@ impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
                             });
                     });
                 });
+
+            // op确认弹窗
+            if self.confirm_dialog.show {
+                egui::Window::new("确认报警").show(ui, |ui| {
+                    ui.label("工号");
+                    ui.push_id("user_id", |ui| {
+                        ui.text_edit_singleline(&mut self.confirm_dialog.user_id);
+                    });
+
+                    ui.label("密码");
+                    ui.push_id("password", |ui| {
+                        // ui.text_edit_singleline(&mut self.confirm_dialog.password);
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.confirm_dialog.password)
+                                .password(true),
+                        );
+                    });
+
+                    // ui.text_edit_singleline(&mut self.confirm_dialog.password);
+
+                    if !self.confirm_dialog.error_msg.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &self.confirm_dialog.error_msg);
+                    }
+
+                    ui.horizontal(|ui| {
+                        if ui.button("确认").clicked() {
+                            let tx = self.ui_inbox.sender();
+                            let action = Action::DetailAction(DetailAction::ConfirmDialog);
+                            tx.send(action).ok();
+                        }
+
+                        if ui.button("取消").clicked() {
+                            let tx = self.ui_inbox.sender();
+                            let action = Action::DetailAction(DetailAction::CancelDialog);
+                            tx.send(action).ok();
+                        }
+                    });
+                });
+            }
+
+            // 详情弹窗
+
+            if self.details.show_detail {
+                egui::Window::new("Defect 详情")
+                    .open(&mut self.details.show_detail)
+                    .show(ui, |ui| {
+                        if let Some(lot) = &self.selected_lot {
+                            ui.heading(format!("LOT: {}", lot));
+                        }
+
+                        ui.separator();
+
+                        let row_height = 28.0;
+
+                        let defects = self.details.defects.clone();
+
+                        let total_rows = defects.len();
+
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false; 2])
+                            .show_rows(ui, row_height, total_rows, |ui, row_range| {
+                                egui::Grid::new("defect_table").show(ui, |ui| {
+                                    ui.label("GLS_ID");
+                                    ui.label("PANEL_ID");
+                                    ui.label("SLOT_ID");
+                                    ui.label("AOI_COOR_X");
+                                    ui.label("AOI_COOR_Y");
+                                    ui.label("Count");
+                                    ui.label("CREATE_TIME");
+                                    ui.end_row();
+
+                                    for d in defects {
+                                        ui.label(d.gls_id.to_string());
+                                        ui.label(&d.panel_id);
+                                        ui.label(&d.slot_id.to_string());
+                                        ui.label(format!("{:.1}", d.aoi_coor_x));
+                                        ui.label(format!("{:.1}", d.aoi_coor_y));
+                                        ui.label(d.count.to_string());
+                                        ui.label(d.create_time.to_string());
+                                        ui.end_row();
+                                    }
+                                });
+
+                                let tx = self.ui_inbox.sender();
+
+                                ui.horizontal(|ui| {
+                                    if ui.button("<<").clicked() {
+                                        // action = Some(DefectAction::ToFirst);
+                                        let action = Action::DefectAction(DefectAction::ToFirst);
+                                        tx.send(action).ok();
+                                    }
+
+                                    if ui.button("<").clicked() {
+                                        let action = Action::DefectAction(DefectAction::Prev);
+                                        tx.send(action).ok();
+                                    }
+
+                                    let page = self.details.defect_page.page();
+                                    let total = self.details.defect_page.total();
+                                    let page_size = self.details.defect_page.page_size();
+                                    ui.label(format!(
+                                        "第 {} 页 / 共 {} 页",
+                                        page,
+                                        (total + page_size.saturating_sub(1)) / page_size
+                                    ));
+
+                                    if ui.button(">").clicked() {
+                                        let action = Action::DefectAction(DefectAction::Next);
+                                        tx.send(action).ok();
+                                    }
+
+                                    if ui.button(">>").clicked() {
+                                        let action = Action::DefectAction(DefectAction::ToLast);
+                                        tx.send(action).ok();
+                                    }
+                                });
+                            });
+
+                        ui.separator();
+                    });
+            }
         });
     }
 }
-
-
