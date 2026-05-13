@@ -1,3 +1,4 @@
+use crate::audio::{AudioPlayer, check_and_play_sound};
 use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
 use crate::ui::LotQuery;
 use crate::ui::db_handler::{DbHandler, FakeDb, Page, page};
@@ -6,6 +7,7 @@ use eframe::egui::Button;
 use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
 use std::sync::Arc;
+use std::time::{Duration as StdDuration, Instant};
 
 pub fn run() {
     let native_options = eframe::NativeOptions::default();
@@ -87,7 +89,23 @@ struct Details {
     defect_page: Page,
     defects: Vec<LotAlarmDetail>,
 }
-
+#[derive(Clone)]
+struct RefreshStatus {
+    // last_alarm_state: bool,
+    is_searching_lot: bool,
+    last_refresh: Instant,
+    refresh_interval: StdDuration,
+}
+impl Default for RefreshStatus {
+    fn default() -> Self {
+        Self {
+            // last_alarm_state: false,
+            is_searching_lot: false,
+            last_refresh: Instant::now(),
+            refresh_interval: StdDuration::from_secs(30), // 10秒刷新一次
+        }
+    }
+}
 #[derive(Default)]
 struct MyEguiApp<T: DbHandler + Default> {
     ui_inbox: UiInbox<Action>,
@@ -98,6 +116,8 @@ struct MyEguiApp<T: DbHandler + Default> {
     db_handler: T,
     confirm_dialog: ConfirmDialog,
     details: Details,
+    player: AudioPlayer,
+    refresh_status: RefreshStatus,
 }
 
 impl<T: DbHandler + Default> MyEguiApp<T> {
@@ -455,6 +475,10 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                         ui.separator();
                     });
             }
+
+            check_and_play_sound(&self.alarms, &self.player);
+            //         // 刷新（实现“闪烁”效果）
+            ui.request_repaint();
         });
     }
 }
