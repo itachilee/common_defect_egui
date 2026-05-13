@@ -156,7 +156,6 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                                     let flag = self.db_handler.verify_user(&user_id, &password);
                                     println!("verify_user {}", flag);
                                     if flag {
-                                        // todo update db status
                                         self.db_handler.set_confirmed(&user_id, a.id);
                                         // self.confirm_dialog.show = false;
                                         self.confirm_dialog = ConfirmDialog::default();
