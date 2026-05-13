@@ -1,8 +1,9 @@
 use crate::db;
 use oracle::Row;
+use fake::Dummy;
 
 // win_jpc_tsp.common_dft_lot_alarm
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone,Dummy)]
 pub struct LotAlarm {
     pub id: i64,
     pub lot_id: String,
@@ -70,7 +71,7 @@ impl LotAlarm {
 
 // win_jpc_tsp.common_dft_lot_alarm_detail
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone,Dummy)]
 pub struct LotAlarmDetail {
     pub id: i64,
     pub lot_alarm_id: i64,

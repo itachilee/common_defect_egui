@@ -7,34 +7,47 @@ pub mod main_ui;
 // use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
 // use crate::ui::db_handler::{query_lot_from_db, verify_user};
 use chrono::{Duration, NaiveDate, Utc};
+use jiff::{Span, Timestamp, Zoned};
 // use eframe::egui::Ui;
 // use eframe::{Frame, egui};
 // use egui_inbox::UiInbox;
 // use std::sync::Arc;
 // use std::time::{Duration as StdDuration, Instant};
 //
-#[derive(Clone)]
+
+
+
+#[derive(Debug,Clone)]
 struct LotQuery {
     lot_id: String,
     step_id: String,
     product_id: String,
     eqp_id: String,
-    start_time: NaiveDate,
-    end_time: NaiveDate,
+    start_time: jiff::civil::Date,
+    end_time: jiff::civil::Date,
 }
-//
-// impl Default for LotQuery {
-//     fn default() -> Self {
-//         Self {
-//             lot_id: "".to_string(),
-//             step_id: "".to_string(),
-//             product_id: "".to_string(),
-//             eqp_id: "".to_string(),
-//             start_time: (Utc::now() - Duration::days(1)).date_naive(),
-//             end_time: (Utc::now() + Duration::days(1)).date_naive(),
-//         }
-//     }
-// }
+
+impl Default for LotQuery {
+    fn default() -> Self {
+        let now = Timestamp::now()
+            .to_zoned(jiff::tz::TimeZone::system())
+            .date();
+        let end = Zoned::now()
+            .checked_add(Span::new().days(7))
+            .unwrap()
+            .date();
+        Self {
+            lot_id: "".to_string(),
+            step_id: "".to_string(),
+            product_id: "".to_string(),
+            eqp_id: "".to_string(),
+            start_time: now,
+            end_time: end,
+        }
+    }
+}
+
+
 //
 // #[derive(Clone)]
 // struct Page {

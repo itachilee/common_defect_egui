@@ -1,4 +1,5 @@
 use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
+use crate::ui::db_handler::{DbHandler, FakeDb};
 use chrono::NaiveDate;
 use eframe::egui;
 use eframe::egui::Button;
@@ -8,12 +9,14 @@ use jiff::civil::Date;
 use jiff::{Span, Timestamp, Zoned};
 use std::sync::Arc;
 use std::time::Duration;
+use crate::ui::LotQuery;
+
 pub fn run() {
     let native_options = eframe::NativeOptions::default();
     eframe::run_native(
         "中文字体",
         native_options,
-        Box::new(|cc| Ok(Box::new(MyEguiApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(MyEguiApp::<FakeDb>::new(cc)))),
     );
 }
 fn setup_fonts(ctx: &egui::Context) {
@@ -60,17 +63,18 @@ struct ConfirmDialog {
     error_msg: String,
 }
 #[derive(Default)]
-struct MyEguiApp {
+struct MyEguiApp<T: DbHandler+Default> {
     ui_inbox: UiInbox<Action>,
     messages: Vec<Action>,
     lot_query: LotQuery,
     alarms: Vec<LotAlarm>,
-        selected_lot: Option<i64>,
-        show_detail: bool,
-        confirm_dialog: ConfirmDialog,
+    selected_lot: Option<i64>,
+    show_detail: bool,
+    db_handler: T,
+    confirm_dialog: ConfirmDialog,
 }
 
-impl MyEguiApp {
+impl<T: DbHandler + Default> MyEguiApp<T> {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Customize egui here with cc.egui_ctx.set_fonts and cc.egui_ctx.set_global_style.
         // Restore app state using cc.storage (requires the "persistence" feature).
@@ -87,7 +91,7 @@ enum Enum {
     Second,
     Third,
 }
-impl eframe::App for MyEguiApp {
+impl<T: DbHandler+ Default> eframe::App for MyEguiApp<T> {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show_inside(ui, |ui| {
             ui.heading("Hello World!");
@@ -110,7 +114,7 @@ impl eframe::App for MyEguiApp {
             if let Some(msg) = self.ui_inbox.read(ui).last() {
                 match msg {
                     Action::LotAction(LotAction::Search) => {
-                        todo!();
+                        let alarms =self.db_handler.query_lot_from_db(&self.lot_query);
                     }
                     Action::LotAction(LotAction::Reset) => {
                         self.lot_query = LotQuery::default();
@@ -243,31 +247,4 @@ impl eframe::App for MyEguiApp {
     }
 }
 
-#[derive(Clone)]
-struct LotQuery {
-    lot_id: String,
-    step_id: String,
-    product_id: String,
-    eqp_id: String,
-    start_time: jiff::civil::Date,
-    end_time: jiff::civil::Date,
-}
-impl Default for LotQuery {
-    fn default() -> Self {
-        let now = Timestamp::now()
-            .to_zoned(jiff::tz::TimeZone::system())
-            .date();
-        let end = Zoned::now()
-            .checked_add(Span::new().days(7))
-            .unwrap()
-            .date();
-        Self {
-            lot_id: "".to_string(),
-            step_id: "".to_string(),
-            product_id: "".to_string(),
-            eqp_id: "".to_string(),
-            start_time: now,
-            end_time: end,
-        }
-    }
-}
+
