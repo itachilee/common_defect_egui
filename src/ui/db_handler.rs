@@ -364,7 +364,7 @@ impl DbHandler for FakeDb {
         alarms
     }
 
-    fn set_confirmed(&mut self, user_id: &str, id: i64) -> bool {
+    fn set_confirmed(&mut self, _user_id: &str, _id: i64) -> bool {
         Faker.fake::<bool>()
     }
 }

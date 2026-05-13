@@ -394,7 +394,7 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
 
                         egui::ScrollArea::vertical()
                             .auto_shrink([false; 2])
-                            .show_rows(ui, row_height, total_rows, |ui, row_range| {
+                            .show_rows(ui, row_height, total_rows, |ui, _row_range| {
                                 egui::Grid::new("defect_table").show(ui, |ui| {
                                     ui.label("GLS_ID");
                                     ui.label("PANEL_ID");

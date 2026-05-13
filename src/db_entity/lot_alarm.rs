@@ -1,4 +1,3 @@
-use crate::db;
 use oracle::Row;
 use fake::Dummy;
 
