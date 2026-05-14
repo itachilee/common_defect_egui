@@ -1,8 +1,9 @@
 use oracle::Row;
 use fake::Dummy;
+use serde::Serialize;
 
 // win_jpc_tsp.common_dft_lot_alarm
-#[derive(Debug, Clone,Dummy)]
+#[derive(Debug, Clone,Dummy,Serialize)]
 pub struct LotAlarm {
     pub id: i64,
     pub lot_id: String,

@@ -4,10 +4,11 @@ use crate::ui::LotQuery;
 use crate::ui::db_handler::{DbHandler, FakeDb, Page, page};
 use eframe::egui;
 use eframe::egui::Button;
-use egui_flex::{Flex, FlexAlignContent, item};
+// use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
 use std::sync::Arc;
 use std::time::{Duration as StdDuration, Instant};
+use rfd::FileDialog;
 
 pub fn run() {
     let native_options = eframe::NativeOptions::default();
@@ -141,21 +142,21 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show_inside(ui, |ui| {
             ui.heading("Hello World!");
-            Flex::horizontal().show(ui, |flex| {
-                flex.add(item().grow(1.0), Button::new("Growing button"));
-                flex.add(item().grow(2.0), Button::new("Non-growing button"));
-
-                // Nested flex
-                flex.add_flex(
-                    item().grow(1.0),
-                    // We need the FlexAlignContent::Stretch to make the buttons fill the space
-                    Flex::vertical().align_content(FlexAlignContent::Stretch),
-                    |flex| {
-                        flex.add(item(), Button::new("Vertical button"));
-                        flex.add(item(), Button::new("Another Vertical button"));
-                    },
-                );
-            });
+            // Flex::horizontal().show(ui, |flex| {
+            //     flex.add(item().grow(1.0), Button::new("Growing button"));
+            //     flex.add(item().grow(2.0), Button::new("Non-growing button"));
+            //
+            //     // Nested flex
+            //     flex.add_flex(
+            //         item().grow(1.0),
+            //         // We need the FlexAlignContent::Stretch to make the buttons fill the space
+            //         Flex::vertical().align_content(FlexAlignContent::Stretch),
+            //         |flex| {
+            //             flex.add(item(), Button::new("Vertical button"));
+            //             flex.add(item(), Button::new("Another Vertical button"));
+            //         },
+            //     );
+            // });
 
             if let Some(msg) = self.ui_inbox.read(ui).last() {
                 match msg {
@@ -290,6 +291,17 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
 
                     if ui.button("重置").clicked() {
                         self.lot_query = LotQuery::default();
+                    }
+
+                    if ui.button("导出 CSV").clicked() {
+                        match export_csv(&self.alarms) {
+                            Ok(_) => {
+                                // self.message = "导出成功".to_string();
+                            }
+                            Err(e) => {
+                                // self.message = format!("导出失败: {}", e);
+                            }
+                        }
                     }
                 });
             });
@@ -481,4 +493,29 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
             ui.request_repaint();
         });
     }
+}
+
+
+fn export_csv(data: &[LotAlarm]) -> Result<(), Box<dyn std::error::Error>> {
+    // 打开保存文件对话框
+    let path = FileDialog::new()
+        .add_filter("CSV File", &["csv"])
+        .set_file_name("alarm_data.csv")
+        .save_file();
+
+    // 用户取消
+    let Some(path) = path else {
+        return Ok(());
+    };
+
+    let mut writer = csv::Writer::from_path(path)?;
+
+    // 写入数据
+    for item in data {
+        writer.serialize(item)?;
+    }
+
+    writer.flush()?;
+
+    Ok(())
 }

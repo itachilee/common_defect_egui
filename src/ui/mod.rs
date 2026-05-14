@@ -2,13 +2,9 @@ mod db_handler;
 mod lot_ui;
 pub mod main_ui;
 
-
 use jiff::{Span, Timestamp, Zoned};
 
-
-
-
-#[derive(Debug,Clone)]
+#[derive(Debug, Clone)]
 struct LotQuery {
     lot_id: String,
     step_id: String,
@@ -37,4 +33,3 @@ impl Default for LotQuery {
         }
     }
 }
-
