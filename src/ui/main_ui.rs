@@ -3,7 +3,6 @@ use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
 use crate::ui::LotQuery;
 use crate::ui::db_handler::{DbHandler, FakeDb, Page, page};
 use eframe::egui;
-use eframe::egui::Button;
 // use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
 use std::sync::Arc;
@@ -298,7 +297,7 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                             Ok(_) => {
                                 // self.message = "导出成功".to_string();
                             }
-                            Err(e) => {
+                            Err(_e) => {
                                 // self.message = format!("导出失败: {}", e);
                             }
                         }
