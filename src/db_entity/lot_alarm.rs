@@ -9,6 +9,7 @@ pub struct LotAlarm {
     pub lot_id: String,
     pub lot_seq: i64,
     pub product_id: String,
+    pub step_id: String,
     pub eqp_id: String,
 
     pub threshold: i32,
@@ -26,6 +27,7 @@ impl LotAlarm {
             lot_seq: row.get("LOT_SEQ")?,
             product_id: row.get("PRODUCT_ID")?,
             eqp_id: row.get("EQP_ID")?,
+            step_id: row.get("STEP_ID")?,
             threshold: row.get("THRESHOLD")?,
             radius: row.get("RADIUS")?,
             status: row.get("STATUS")?,

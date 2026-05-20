@@ -1,21 +1,22 @@
 use crate::audio::{AudioPlayer, check_and_play_sound};
 use crate::db_entity::lot_alarm::{LotAlarm, LotAlarmDetail};
 use crate::ui::LotQuery;
-use crate::ui::db_handler::{DbHandler, FakeDb, Page, page};
+use crate::ui::db_handler::{DbHandler, DbStruct, FakeDb, Page, page};
 use eframe::egui;
 // use egui_flex::{Flex, FlexAlignContent, item};
 use egui_inbox::UiInbox;
+use rfd::FileDialog;
 use std::sync::Arc;
 use std::time::{Duration as StdDuration, Instant};
-use rfd::FileDialog;
 
 pub fn run() {
     let native_options = eframe::NativeOptions::default();
     eframe::run_native(
         "中文字体",
         native_options,
-        Box::new(|cc| Ok(Box::new(MyEguiApp::<FakeDb>::new(cc)))),
-    );
+        Box::new(|cc| Ok(Box::new(MyEguiApp::<DbStruct>::new(cc)))),
+    )
+    .expect("启动软件失败");
 }
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
@@ -63,6 +64,12 @@ enum DefectAction {
     ToFirst,
     ToLast,
 }
+enum LotAlarmAction {
+    Prev,
+    Next,
+    ToFirst,
+    ToLast,
+}
 enum ClickEvent {
     OpenDetail,
 }
@@ -73,6 +80,7 @@ enum Action {
     DetailAction(DetailAction),
     ClickEvent(ClickEvent),
     DefectAction(DefectAction),
+    LotAlarmAction(LotAlarmAction),
 }
 
 #[derive(Clone, Default)]
@@ -88,6 +96,12 @@ struct Details {
     show_detail: bool,
     defect_page: Page,
     defects: Vec<LotAlarmDetail>,
+}
+#[derive(Clone, Default)]
+struct Alarms {
+    show_detail: bool,
+    page: Page,
+    alarm_details: Vec<LotAlarm>,
 }
 #[derive(Clone)]
 struct RefreshStatus {
@@ -111,7 +125,7 @@ struct MyEguiApp<T: DbHandler + Default> {
     ui_inbox: UiInbox<Action>,
     messages: Vec<Action>,
     lot_query: LotQuery,
-    alarms: Vec<LotAlarm>,
+    alarms: Alarms,
     selected_lot: Option<i64>,
     db_handler: T,
     confirm_dialog: ConfirmDialog,
@@ -160,16 +174,21 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
             if let Some(msg) = self.ui_inbox.read(ui).last() {
                 match msg {
                     Action::LotAction(LotAction::Search) => {
-                        let _alarms = self.db_handler.query_lot_from_db(&self.lot_query);
-                        println!("{} ", _alarms.len());
-                        self.alarms = _alarms;
+                        let count = self.db_handler.query_lot_total(&self.lot_query);
+                        println!("count: {}", count);
+                        self.alarms.page.set_total(count);
+
+                        let _alarms = self
+                            .db_handler
+                            .query_lot_from_db(&self.alarms.page, &self.lot_query);
+                        self.alarms.alarm_details = _alarms;
                     }
                     Action::LotAction(LotAction::Reset) => {
                         self.lot_query = LotQuery::default();
                     }
                     Action::DetailAction(DetailAction::ConfirmDialog) => {
                         if let Some(lot) = &self.selected_lot {
-                            for a in &mut self.alarms {
+                            for a in &mut self.alarms.alarm_details {
                                 if &a.id == lot {
                                     let user_id = self.confirm_dialog.user_id.clone();
                                     let password = self.confirm_dialog.password.clone();
@@ -293,7 +312,7 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                     }
 
                     if ui.button("导出 CSV").clicked() {
-                        match export_csv(&self.alarms) {
+                        match export_csv(&self.alarms.alarm_details) {
                             Ok(_) => {
                                 // self.message = "导出成功".to_string();
                             }
@@ -316,16 +335,22 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                     let width = ui.available_width();
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         egui::Grid::new("alarm_table")
-                            .min_col_width(width / 6.0)
-                            .spacing([10.0, 8.0])
+                            .min_col_width(width / 15.0)
+                            .max_col_width(width / 11.0)
+                            .spacing([6.0, 4.0])
                             .show(ui, |ui| {
                                 ui.heading("Lot ID");
+                                ui.heading("Product ID");
+                                ui.heading("Step ID");
+                                ui.heading("Eqp ID");
+                                ui.heading("Threshold");
+                                ui.heading("Radius");
                                 ui.heading("时间");
                                 ui.heading("状态");
                                 ui.heading("CheckOpId");
                                 ui.end_row();
 
-                                for alarm in self.alarms.clone() {
+                                for alarm in self.alarms.alarm_details.clone() {
                                     let color = if !alarm.confirmed() && blink {
                                         egui::Color32::RED
                                     } else {
@@ -333,6 +358,11 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                                     };
 
                                     ui.colored_label(color, &alarm.lot_id);
+                                    ui.label(&alarm.product_id);
+                                    ui.label(&alarm.step_id);
+                                    ui.label(&alarm.eqp_id);
+                                    ui.label(&alarm.threshold.to_string());
+                                    ui.label(&alarm.radius.to_string());
                                     ui.label(&alarm.alarm_time());
 
                                     ui.label(if alarm.confirmed() {
@@ -363,6 +393,42 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                                     ui.end_row();
                                 }
                             });
+
+                        // 分页
+
+                        let tx = self.ui_inbox.sender();
+
+                        ui.horizontal(|ui| {
+                            if ui.button("<<").clicked() {
+                                // action = Some(DefectAction::ToFirst);
+                                let action = Action::LotAlarmAction(LotAlarmAction::ToFirst);
+                                tx.send(action).ok();
+                            }
+
+                            if ui.button("<").clicked() {
+                                let action = Action::LotAlarmAction(LotAlarmAction::Prev);
+                                tx.send(action).ok();
+                            }
+
+                            let page = self.alarms.page.page();
+                            let total = self.alarms.page.total();
+                            let page_size = self.alarms.page.page_size();
+                            ui.label(format!(
+                                "第 {} 页 / 共 {} 页",
+                                page,
+                                (total + page_size.saturating_sub(1)) / page_size
+                            ));
+
+                            if ui.button(">").clicked() {
+                                let action = Action::LotAlarmAction(LotAlarmAction::Next);
+                                tx.send(action).ok();
+                            }
+
+                            if ui.button(">>").clicked() {
+                                let action = Action::LotAlarmAction(LotAlarmAction::ToLast);
+                                tx.send(action).ok();
+                            }
+                        });
                     });
                 });
 
@@ -420,9 +486,7 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                         let row_height = 28.0;
 
                         let defects = self.details.defects.clone();
-
                         let total_rows = defects.len();
-
                         egui::ScrollArea::vertical()
                             .auto_shrink([false; 2])
                             .show_rows(ui, row_height, total_rows, |ui, _row_range| {
@@ -487,13 +551,12 @@ impl<T: DbHandler + Default> eframe::App for MyEguiApp<T> {
                     });
             }
 
-            check_and_play_sound(&self.alarms, &self.player);
+            check_and_play_sound(&self.alarms.alarm_details, &self.player);
             //         // 刷新（实现“闪烁”效果）
             ui.request_repaint();
         });
     }
 }
-
 
 fn export_csv(data: &[LotAlarm]) -> Result<(), Box<dyn std::error::Error>> {
     // 打开保存文件对话框

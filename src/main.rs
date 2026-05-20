@@ -10,6 +10,5 @@ pub mod ui;
 
 
 fn main() {
-    println!("run no thing");
     ui::main_ui::run();
 }
